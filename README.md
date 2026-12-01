@@ -2,9 +2,9 @@ Build Spigot versions using [taskfile](https://taskfile.dev/).
 
 # Usage
 
-- `build-latest` will build the latest stable version.
-- `build-specific` takes an argument of `-- MC Version`and then builds a specific version of Minecraft.
+- `build` will build the latest stable version. Add an argument like `-- 26.3` to build a specific version. See the version list under the instruction for what can be build.
 - `setup` Downloads the latest version of BuildTools
+- `clean` will clean the directory for everything except the built jar files.
 
 # Java stuff
 
@@ -13,8 +13,8 @@ Uses Azuls Zulu JDK for Java.\
 
 ## Usage on Debian based systems
 
-- `java` takes an argument using `-- java version`. Uninstalls all prior Zulu java versions, and then installs the version provided.
-- `java-setup` Adds the Zulu Java deb repo, and makes it avalible for apt.
+- `java` takes an argument using `-- java version`. Uninstalls all prior Zulu java versions, and then installs the version provided. Defaults to Java 25.
+- `java:setup` Adds the Zulu Java deb repo, and makes it avalible for apt.
 
 ## Java versions
 

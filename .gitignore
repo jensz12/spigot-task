@@ -4,5 +4,6 @@
 /Bukkit
 /BuildData
 /apache-maven-*
+/build
 *.jar
 *.txt

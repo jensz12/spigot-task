@@ -2,36 +2,72 @@ version: "3"
 
 # For bash completion, add the following to your .bashrc or .bash_profile or .bash_aliases
 # eval "$(task --completion bash)"
+
+set: [pipefail]
+
+vars:
+  JAVA_VERSION: 25
+  BUILD_DIR: build
+  OUT_DIR: "{{.ROOT_DIR}}/out"
+  BUILDTOOLS_URL: https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar
+
 tasks:
-  build:latest:
-    desc: Build newest version.
-    aliases:
-      - latest
+  default:
+    silent: true
     cmds:
-      - java -jar BuildTools.jar
-
-  build:specific:
-    desc: Build a specific version of Minecraft. Use "-- MC version" to get a specific version.
-    aliases:
-      - specific
-    cmds:
-      - java -jar BuildTools.jar --rev {{.CLI_ARGS}}
-
-  java:
-    desc: Install Java. Use "-- java version number" to install specific version of Java. Will also uninstall any other version.
-    cmds:
-      - sudo apt remove zulu*-jdk -y && sudo apt install zulu{{.CLI_ARGS}}-jdk -y
-
-  java:setup:
-    desc: Set up Zulu Java and install Java 25.
-    cmds:
-      - sudo apt install gnupg ca-certificates curl -y
-      - curl -s https://repos.azul.com/azul-repo.key | sudo gpg --dearmor -o /usr/share/keyrings/azul.gpg --yes
-      - echo "deb [signed-by=/usr/share/keyrings/azul.gpg] https://repos.azul.com/zulu/deb stable main" | sudo tee /etc/apt/sources.list.d/zulu.list
-      - sudo apt update
-      - sudo apt install zulu25-jdk -y
+      - task --list
 
   setup:
-    desc: Download the latest BuildTools.jar.
+    desc: Download the latest BuildTools.jar (always re-downloads).
+    dir: "{{.BUILD_DIR}}"
     cmds:
-      - wget https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar
+      - curl -fsSL -o BuildTools.jar "{{.BUILDTOOLS_URL}}"
+
+  buildtools:
+    internal: true
+    dir: "{{.BUILD_DIR}}"
+    status:
+      - test -f BuildTools.jar
+    cmds:
+      - task: setup
+
+  build:
+    desc: 'Build Spigot. Latest by default, or a specific version with "task build -- 1.21.4".'
+    aliases: [latest]
+    dir: "{{.BUILD_DIR}}"
+    preconditions:
+      - sh: command -v java
+        msg: "Java not found. Run 'task java:setup' first."
+    cmds:
+      - task: buildtools
+      - java -jar BuildTools.jar --rev {{.CLI_ARGS | default "latest"}} --output-dir "{{.OUT_DIR}}"
+
+  java:
+    desc: 'Install a Zulu JDK (default 25, or "task java -- 21") and remove other Zulu JDKs.'
+    vars:
+      V: '{{.CLI_ARGS | default .JAVA_VERSION}}'
+    cmds:
+      - sudo apt-get update
+      - sudo apt-get install -y zulu{{.V}}-jdk
+      - dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'zulu*-jdk' | awk '$1=="ii" && $2!="zulu{{.V}}-jdk" {print $2}' | xargs -r sudo apt-get remove -y
+
+  java:setup:
+    desc: Add the Azul Zulu apt repo (if missing) and install Java.
+    cmds:
+      - task: java:repo
+      - task: java
+
+  java:repo:
+    internal: true
+    status:
+      - test -f /etc/apt/sources.list.d/zulu.list
+    cmds:
+      - sudo apt-get update
+      - sudo apt-get install -y gnupg ca-certificates curl
+      - curl -fsSL https://repos.azul.com/azul-repo.key | sudo gpg --dearmor --yes -o /usr/share/keyrings/azul.gpg
+      - echo "deb [signed-by=/usr/share/keyrings/azul.gpg] https://repos.azul.com/zulu/deb stable main" | sudo tee /etc/apt/sources.list.d/zulu.list > /dev/null
+
+  clean:
+    desc: Delete the BuildTools work directory (built jars in out/ are kept).
+    cmds:
+      - rm -rf "{{.BUILD_DIR}}"
